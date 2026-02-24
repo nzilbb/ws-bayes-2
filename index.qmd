@@ -1,0 +1,413 @@
+---
+title: "Bayesian Data Analysis"
+subtitle: "What Does My Model Say?"
+# For author options see : 
+# https://quarto.org/docs/authoring/front-matter.html#authors-and-affiliations
+# NB: multiple authors can be added here.
+author:
+  - name:
+      given: Joshua
+      family: Wilson Black
+    email: joshua.black@canterbury.ac.nz
+    orcid: 0000-0002-8272-5763
+    affiliation: 
+      - "Te Kāhui Roro Reo | New Zealand Institute of Language, Brain and Behaviour"
+      - "Te Whare Wānanga o Waitaha | University of Canterbury"
+format:
+  revealjs:
+    theme: [custom.scss]
+    incremental: true
+    logo: images/NZILBB-small.svg
+    template-partials:
+      - title-slide.html
+    title-slide-attributes:
+      # If you have Marsden funding, change image name to `nzilbb-uc-marsden.svg`
+      data-background-image: images/nzilbb-uc.svg
+      # First number controls the horizontal position, second controls vertical.
+      data-background-position: '50% 5%'
+      # Controls size of image relative to width of the slide.
+      data-background-size: 70%
+    embed-resources: false
+    include-in-header:
+      - text: |
+          <link rel="icon" type="image/png" sizes="32x32" href=".//images/fav.png" />
+bibliography: 
+  - grateful-refs.bib
+  - stat_workshops.bib
+editor: 
+  markdown: 
+    wrap: 72
+execute: 
+  echo: true
+knitr:
+  opts_chunk: 
+    dev: "png"
+    dev.args: 
+      bg: "transparent"
+---
+
+```{r}
+#| echo: false
+# This is a place to load packages in the background (i.e., this block won't 
+# apear on the slides because `echo` is false.)
+library(tidyverse)
+library(here)
+
+library(brms)
+
+theme_set(
+  theme_bw(base_size=20) +
+    theme(
+      panel.background = element_rect(fill = "transparent", colour = NA),
+      plot.background = element_rect(fill = "transparent", colour = NA),
+      legend.background = element_rect(fill = "transparent", colour = NA)
+    )
+)
+```
+
+# Overview
+
+## Overview
+
+1. Extracting and plotting estimates
+2. Evaluating model fit
+
+# Extracting and plotting estimates
+
+## The posterior
+
+- Bayesian models produce [probability distributions]{.red} for 
+every ingredient of the model.
+- The probability distribution _after_ the model has been updated by the
+data is called the [posterior distribution]{.red}
+- We use the posterior distribution to make predictions, resulting in a
+[posterior predicitive distribution]{.red}
+
+## 🎶 _glorious things of thee are spoken..._ 🎶
+
+- Front vowels of Southern Standard British English (SSBE) have lowered over
+20th C.
+- Assumption: British choral singing is closely related to SSBE
+- Question: Do front vowels lower in choral singing in both SSBE (Cambridge) and
+non-SSBE (Glasgow) areas [@marshallVariationChangeTime2024]
+- Method: Bayesian linear mixed effects models
+
+::: footer
+Marshall, Edward J., Jane Stuart-Smith, John Butt, and Timothy Dean. 2024. “Variation and Change over Time in British Choral Singing (1925–2019).” Laboratory Phonology 15 (1). https://doi.org/10.16995/labphon.10125.
+:::
+
+## Model
+
+- Glasgow and King's College choirs modelled separately:
+
+::: fragment
+```r
+Vowel Formant ∼ Vowel + Time + Duration + FollowingSegment + 
+  Genre + Vowel:Time + Vowel:Duration + Time:Duration + 
+  Genre:Duration + (1|Album) + (1|Song) + (1|Word) + 
+  (1|Album:Song) + (1|Song:Word)
+```
+:::
+
+- `Vowel`: [fleece, kit, dress, trap]{.smallcaps}
+- `Time`: Identified with periods of musical directors  
+- (I'll tell you about the priors next week)
+
+## Drawing from the Posterior Distribution
+
+- We can _draw samples_ from any probability distribution and summarise the 
+sample.
+- This is how we learn about model parameters
+- No meaningful distinction between model parameters and 'post-hoc' comparisons
+  - What is 'post' here? _post_ statistical test. Doesn't apply here. (cf. Marshall et al.)
+
+
+## Parameters {.smaller}
+
+```{r}
+#| echo: false
+f1_mod <- read_rds(
+  here('osf', 'f1_mod.rds')
+)
+```
+
+::: columns
+
+
+:::: column
+
+- Let's look at where [kit, dress, trap]{.smallcaps} sit by sampling from 
+the posterior.
+- NB: they are 'sum coded'.
+    - i.e., they represent differences from the grand mean.
+
+::::
+
+:::: column
+
+::::: fragment
+
+```{r}
+#| output-location: slide
+library(tidybayes)
+vowel_post <- f1_mod |> 
+  gather_draws(regex = TRUE, `b_vowel[A-Z]+`) 
+  
+vowel_post |> 
+  ggplot(
+    aes(
+      y = .variable,
+      x = .value
+    )
+  ) +
+  stat_halfeye(.width = c(0.5, 0.7, 0.95))
+```
+
+:::::
+
+::::
+
+
+:::
+
+
+## I mean _everything_ has a distribution {.smaller}
+
+- Where does the F1 of 'l<u>o</u>wing' in _Away in a Manger_ sit after
+taking into account the main effects?
+
+::: fragment
+```{r}
+#| output-location: slide
+a_word_post <- f1_mod |> 
+  gather_draws(`r_song:text[away.in.a.manger_lowing,Intercept]`) |> 
+  mutate(.variable = "lowing")
+  
+a_word_post |> 
+  ggplot(
+    aes(
+      y = .variable,
+      x = .value
+    )
+  ) +
+  stat_halfeye(.width = c(0.5, 0.7, 0.95))
+```
+
+:::
+
+## Point and interval summaries {.smaller}
+
+- Pick a point (mean, median, mode) and an interval.
+- [Highest density interval]{.red}: the shortest interval containing a given
+probability mass (e.g. 87%)
+
+::: fragment
+
+```{r}
+a_word_post |> median_hdi(.width= .87)
+```
+
+:::
+
+- [Quantile interval:]{.red} interval centred on the median, containing a given 
+probability mass.
+
+::: fragment
+```{r}
+a_word_post |> median_qi(.width= .95)
+```
+
+:::
+
+- i.e.: from the 0.025 to the 0.975 quantile (with `.width=0.95`)
+
+## Exploring an interaction {.smaller}
+
+- Marshall et. al. use the following plot (my code):
+
+::: fragment
+
+```{r}
+#| cache: true
+#| output-location: slide
+library(modelbased)
+f1_means <- estimate_means(
+  f1_mod, by = c("vowel", "director"),
+  backend = "emmeans",
+  ci = 0.9
+)
+
+f1_means |> 
+  mutate(
+    region = if_else(
+      str_detect(director, "BO|DW|PL|SC"), "Cambridge", "Glasgow"
+    )
+  ) |> 
+  ggplot(
+    aes(
+      x = vowel,
+      y = Mean,
+      ymin = CI_low,
+      ymax = CI_high,
+      colour = director,
+      shape = region
+    )
+  ) +
+  geom_errorbar(position=position_dodge(width=0.6)) +
+  geom_point(position=position_dodge(width=0.6)) +
+  scale_y_reverse() +
+  labs(
+    x = NULL,
+    y = "F1",
+    colour = "Director",
+    shape = "Region"
+  )
+```
+
+:::
+
+## Plotting predictions {.smaller}
+
+- The posterior **predictive** distribution is what happens when we draw
+predictions from the posterior.
+- This includes all of the uncertainty in the parameters.
+    - e.g., some predictions for [trap]{.smallcaps} will be \~1.05 above the 
+    grand mean, more will be \~0.95.
+- The posterior distribution describes the model parameters which best match
+the data.
+- The posterior predictive distribution describes the predictions we expect
+from the model given the data.
+
+## Get draws from PPD
+
+::: fragment
+
+```{r}
+#| cache: true
+mod_preds <- estimate_prediction(f1_mod, data="grid", iterations=100)
+```
+
+:::
+
+## Plot predicted F1s
+
+::: fragment
+
+```{r}
+#| output-location: slide
+mod_preds |> 
+  filter(
+    director %in% c("HSR (1925-1957)", "MJS (1987-2019)")
+  ) |> 
+  ggplot(
+    aes(
+      y = Predicted,
+      x = vowel,
+      colour = director
+    )
+  ) +
+  geom_jitter(alpha = 0.2) +
+  scale_y_reverse()
+```
+
+:::
+
+## Summarise predicted F1
+
+::: fragment
+
+```{r}
+#| output-location: slide
+mod_preds |> 
+  filter(
+    director %in% c("HSR (1925-1957)", "MJS (1987-2019)")
+  ) |> 
+  ggplot(
+    aes(
+      y = Predicted,
+      x = vowel,
+      colour = director
+    )
+  ) +
+  geom_boxplot(position="dodge") +
+  scale_y_reverse()
+```
+
+:::
+
+# Evaluating model fit
+
+## Posterior predictive checks
+
+- [Simple idea]{.red}: compare your predictions to the actual data.
+- If your predictions don't look anything like the data, then your model is 
+in trouble.
+- This is signal to either ditch the model or improve it.
+- These model checks are visual and informal.
+
+## `ppd()`
+
+- One simple check is to look at the distribution of predicted values 
+against the actual response variable.
+- The `pp_check()` function comes from `brms`.
+
+::: fragment
+```{r}
+#| output-location: slide
+pp_check(
+  f1_mod, type="dens_overlay", ndraws = 100
+) 
+```
+
+:::
+
+## Whatever you can think of... {.smaller}
+
+- What is it most important for your model to capture?
+- Perhaps I wonder if the effect of duration is non-linear...
+
+::: fragment
+```{r}
+#| output-location: slide
+front_data <- read_rds(here('osf', 'mod_data.rds'))
+front_data |> 
+  ggplot(
+    aes(
+      x = log_vdur,
+      y = f1_lob
+    )
+  ) +
+  geom_point(alpha=0.1, colour="grey") +
+  geom_smooth() +
+  geom_smooth(
+    aes(
+      x = log_vdur,
+      y = Predicted
+    ),
+    data = mod_preds,
+    method = "lm",
+    colour = "black"
+  ) +
+  facet_wrap(vars(vowel))
+```
+:::
+
+## Now and next time
+
+- Download GitHub repository: <https://github.com/nzilbb/ws-bayes-2>
+- Work through `analysis.R`
+- Next time: what on earth is the prior and how do I choose one?
+
+# References
+
+```{r}
+#| echo: false
+grateful::nocite_references(
+  grateful::cite_packages(output = "citekeys", out.dir = here())
+)
+```
+
+
+::: refs
+
+:::
