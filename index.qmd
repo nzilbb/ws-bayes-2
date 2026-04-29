@@ -173,7 +173,7 @@ vowel_post |>
 
 ## I mean _everything_ has a distribution {.smaller}
 
-- Where does the F1 of 'low<u>i</ul>ng' in _Away in a Manger_ sit after
+- Where does the F1 of 'low<u>i</u>ng' in _Away in a Manger_ sit after
 taking into account the main effects?
 
 ::: fragment
@@ -398,7 +398,7 @@ front_data |>
 - Work through `analysis.R`
 - Next time: what on earth is the prior and how do I choose one?
 
-# References
+## References
 
 ```{r}
 #| echo: false
